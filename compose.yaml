@@ -1,0 +1,19 @@
+include:
+  - path: ./postgres.yaml
+services:
+  api:
+    build: .
+    ports:
+      - "${APP_PORT}:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USER}:${DB_PASS}@db:${DB_PORT}/${DB_NAME}
+    depends_on:
+      db:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync+restart
+          path: .
+          target: /app
+        - action: rebuild
+          path: uv.lock
