@@ -1,13 +1,11 @@
-from pydantic import model_validator
 from datetime import UTC, datetime
-from typing import Optional, TYPE_CHECKING
 from sqlmodel import Field, SQLModel, Relationship
 
-from model.player import Player, PlayerCreate
+from model.player import Player, PlayerPublic
 
 class ScoreBase(SQLModel):
     player_id: int = Field(foreign_key="player.id")
-    value: int = Field(index=True)
+    value: int = Field(index=True, ge=0, le=5000)
 
 class Score(ScoreBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
@@ -16,20 +14,8 @@ class Score(ScoreBase, table=True):
 
 class ScorePublic(ScoreBase):
     id: int
-    player: Player
+    player: PlayerPublic
     created_at: datetime
 
-class ScoreCreate(SQLModel):
-    value: Optional[int] = None
-    player_id: Optional[int] = None
-    player: Optional[PlayerCreate] = None
-
-    @model_validator(mode="after")
-    def check_player(self):
-        if (self.player_id is None) == (self.player is None):
-            raise ValueError("Provide exactly one of 'player_id' or 'player'")
-        return self
-
-class ScoreUpdate(SQLModel):
-    player_id: Optional[int] = None
-    value: Optional[int] = None
+class ScoreCreate(ScoreBase):
+    pass
