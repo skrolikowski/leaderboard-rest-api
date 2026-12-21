@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, text
 from db import get_session
 
-router = APIRouter(tags=["health"])
+router = APIRouter(prefix="/health", tags=["health"])
 
-@router.get("/health")
+@router.get("")
 def health(session: Session = Depends(get_session)):
     try:
         session.exec(text("SELECT 1"))

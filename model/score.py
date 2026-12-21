@@ -3,9 +3,7 @@ from datetime import UTC, datetime
 from typing import Optional, TYPE_CHECKING
 from sqlmodel import Field, SQLModel, Relationship
 
-
-if TYPE_CHECKING:
-    from model.player import Player, PlayerCreate
+from model.player import Player, PlayerCreate
 
 class ScoreBase(SQLModel):
     player_id: int = Field(foreign_key="player.id")
@@ -14,17 +12,17 @@ class ScoreBase(SQLModel):
 class Score(ScoreBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    player: "Player" = Relationship(back_populates="scores")
+    player: Player = Relationship(back_populates="scores")
 
 class ScorePublic(ScoreBase):
     id: int
-    player: "Player"
+    player: Player
     created_at: datetime
 
-class ScoreCreate(ScoreBase):
+class ScoreCreate(SQLModel):
     value: Optional[int] = None
     player_id: Optional[int] = None
-    player: Optional["PlayerCreate"] = None
+    player: Optional[PlayerCreate] = None
 
     @model_validator(mode="after")
     def check_player(self):
@@ -32,6 +30,6 @@ class ScoreCreate(ScoreBase):
             raise ValueError("Provide exactly one of 'player_id' or 'player'")
         return self
 
-class ScoreUpdate(ScoreBase):
+class ScoreUpdate(SQLModel):
     player_id: Optional[int] = None
     value: Optional[int] = None

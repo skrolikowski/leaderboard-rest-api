@@ -2,9 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 from db import get_session
 from model.player import Player, PlayerPublic
-from model.score import Score, ScorePublic, ScoreCreate, ScoreUpdate
 
-router = APIRouter(prefix="/score", tags=["score"])
+router = APIRouter(prefix="/player", tags=["score"])
 
 @router.get("", response_model=list[PlayerPublic])
 def read_players(session: Session = Depends(get_session), limit: int = 100, offset: int = 0) -> list[Player]:

@@ -18,5 +18,5 @@ class PlayerPublic(PlayerBase):
 class PlayerCreate(PlayerBase):
     pass
 
-class PlayerUpdate(PlayerBase):
+class PlayerUpdate(SQLModel):
     alias: Optional[str] = None
