@@ -13,7 +13,6 @@ class Player(PlayerBase, table=True):
 
 class PlayerPublic(PlayerBase):
     id: int
-    alias: str
 
 class PlayerCreate(PlayerBase):
     pass
