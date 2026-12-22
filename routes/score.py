@@ -1,10 +1,27 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Header, Depends, HTTPException
+from fastapi.responses import Response
 from sqlmodel import Session, select, func
 from db import get_session
 from model.player import Player
 from model.score import Score, ScorePublic, ScoreCreate
+from sqlalchemy.exc import IntegrityError
 
 router = APIRouter(tags=["score"])
+
+def _replay(session, key, data, response):
+    if key is None:
+        return None
+    
+    existing = session.exec(select(Score).where(Score.idempotency_key == key)).one_or_none()
+    if existing is None:
+        return None
+
+    # Same request body, 200
+    if existing.player_id != data.player_id or existing.value != data.value:
+        raise HTTPException(409, "Idempotency-Key reused with a different request")
+    
+    response.status_code = 200
+    return existing
 
 @router.get("/scores", response_model=list[ScorePublic])
 def read_scores(session: Session = Depends(get_session), limit: int = 100, offset: int = 0) -> list[Score]:
@@ -19,22 +36,43 @@ def read_score(score_id: int, session: Session = Depends(get_session)) -> Score:
     return score
 
 @router.post("/scores", response_model=ScorePublic, status_code=201)
-def create_score(score: ScoreCreate, session: Session = Depends(get_session)) -> Score:
+def create_score(
+    data: ScoreCreate,
+    response: Response,
+    idempotency_key: str = Header(default=None, max_length=255, alias="Idempotency-Key"),
+    session: Session = Depends(get_session)) -> Score:
+
+    existing = _replay(session, idempotency_key, data, response)
+    if existing is not None:
+        return existing
 
     # Dev-note: "database check vs validation"
     # - ScoreCreate will handle validation for expected data tyeps
     # - Check the existence of player_id within the db and return 404: player not found
 
-    player = session.get(Player, score.player_id)
+    player = session.get(Player, data.player_id)
     if not player:
         raise HTTPException(status_code=404, detail="Player not found")
 
-    db_score = Score(value=score.value, player_id=player.id)
+    score = Score(
+        value=data.value,
+        idempotency_key=idempotency_key,
+        player_id=player.id)
+    
+    session.add(score)
+    try:
+        session.commit()
+        session.refresh(score)
+        return score
+    except IntegrityError:
+        session.rollback()
+        
+        _replay(session, idempotency_key, data, response)
+        if existing is not None:
+            return existing
+        
+        raise HTTPException(status_code=409, detail="Conflict while saving score.")
 
-    session.add(db_score)
-    session.commit()
-    session.refresh(db_score)
-    return db_score
 
 @router.get("/players/{player_id}/scores", response_model=list[ScorePublic])
 def get_player_scores(player_id: int, session: Session = Depends(get_session)) -> list[ScorePublic]:
@@ -43,7 +81,7 @@ def get_player_scores(player_id: int, session: Session = Depends(get_session)) -
         raise HTTPException(status_code=404, detail="Player not found")
     return player.scores
 
-@router.get("/players/{player_id}/scores/rank", response_model=ScorePublic)
+@router.get("/players/{player_id}/scores/max", response_model=ScorePublic)
 def get_player_max_score(player_id: int, session: Session = Depends(get_session)) -> ScorePublic:
     statement = (
         select(Score)

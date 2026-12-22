@@ -11,6 +11,7 @@ class Score(ScoreBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     player: Player = Relationship(back_populates="scores")
+    idempotency_key: str | None = Field(default=None, unique=True)
 
 class ScorePublic(ScoreBase):
     id: int
