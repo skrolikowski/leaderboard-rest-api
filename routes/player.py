@@ -18,18 +18,12 @@ def read_player(player_id: int, session: Session = Depends(get_session)) -> Play
         raise HTTPException(status_code=404, detail="Player not found")
     return player
 
-## TODO
-# Players can no longer be created. Now that scores can't create players, nothing in routes/player.py does it either. It only has GETs. You need a POST /player route that returns 201 and gives a 409 on a duplicate alias, or you can't submit scores to a fresh database.
-
 @router.post("", response_model=PlayerPublic, status_code=201)
 def create_player(data: PlayerCreate, session: Session = Depends(get_session)) -> Player:
     player = Player.model_validate(data)
-    # session.add(player)
-    # session.commit()
-    # session.refresh(player)
-    # return player
+    
+    session.add(player)
     try:
-        session.add(player)
         session.commit()
         session.refresh(player)
         return player
