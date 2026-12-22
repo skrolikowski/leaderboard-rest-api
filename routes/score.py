@@ -4,21 +4,21 @@ from db import get_session
 from model.player import Player
 from model.score import Score, ScorePublic, ScoreCreate
 
-router = APIRouter(prefix="/scores", tags=["score"])
+router = APIRouter(tags=["score"])
 
-@router.get("", response_model=list[ScorePublic])
+@router.get("/scores", response_model=list[ScorePublic])
 def read_scores(session: Session = Depends(get_session), limit: int = 100, offset: int = 0) -> list[Score]:
     scores = session.exec(select(Score).offset(offset).limit(limit)).all()
     return scores
 
-@router.get("/{score_id}", response_model=ScorePublic)
+@router.get("/scores/{score_id}", response_model=ScorePublic)
 def read_score(score_id: int, session: Session = Depends(get_session)) -> Score:
     score = session.get(Score, score_id)
     if not score:
         raise HTTPException(status_code=404, detail="Score not found")
     return score
 
-@router.post("", response_model=ScorePublic, status_code=201)
+@router.post("/scores", response_model=ScorePublic, status_code=201)
 def create_score(score: ScoreCreate, session: Session = Depends(get_session)) -> Score:
 
     # Dev-note: "database check vs validation"
@@ -36,14 +36,14 @@ def create_score(score: ScoreCreate, session: Session = Depends(get_session)) ->
     session.refresh(db_score)
     return db_score
 
-@router.get("/players/{player_id}", response_model=list[ScorePublic])
+@router.get("/players/{player_id}/scores", response_model=list[ScorePublic])
 def get_player_scores(player_id: int, session: Session = Depends(get_session)) -> list[ScorePublic]:
     player = session.get(Player, player_id)
     if not player:
         raise HTTPException(status_code=404, detail="Player not found")
     return player.scores
 
-@router.get("/players/{player_id}/max", response_model=ScorePublic)
+@router.get("/players/{player_id}/scores/rank", response_model=ScorePublic)
 def get_player_max_score(player_id: int, session: Session = Depends(get_session)) -> ScorePublic:
     statement = (
         select(Score)
