@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, select
+from sqlmodel import Session, select, func
 from db import get_session
 from model.player import Player
 from model.score import Score, ScorePublic, ScoreCreate
@@ -20,13 +20,38 @@ def read_score(score_id: int, session: Session = Depends(get_session)) -> Score:
 
 @router.post("", response_model=ScorePublic, status_code=201)
 def create_score(score: ScoreCreate, session: Session = Depends(get_session)) -> Score:
-    # player = session.get(Player, score.player_id)
-    # if not player:
-    #     raise HTTPException(status_code=404, detail="Player not found")
-    # db_score = Score(value=score.value, player=player)
 
-    db_score = Score.model_validate(score)
+    # Dev-note: "database check vs validation"
+    # - ScoreCreate will handle validation for expected data tyeps
+    # - Check the existence of player_id within the db and return 404: player not found
+
+    player = session.get(Player, score.player_id)
+    if not player:
+        raise HTTPException(status_code=404, detail="Player not found")
+
+    db_score = Score(value=score.value, player_id=player.id)
+
     session.add(db_score)
     session.commit()
     session.refresh(db_score)
     return db_score
+
+@router.get("/player/{player_id}", response_model=list[ScorePublic])
+def get_player_scores(player_id: int, session: Session = Depends(get_session)) -> list[ScorePublic]:
+    player = session.get(Player, player_id)
+    if not player:
+        raise HTTPException(status_code=404, detail="Player not found")
+    return player.scores
+
+@router.get("/player/{player_id}/max", response_model=ScorePublic)
+def get_player_max_score(player_id: int, session: Session = Depends(get_session)) -> ScorePublic:
+    statement = (
+        select(Score)
+        .where(Score.player_id == player_id)
+        .order_by(Score.value.desc(), Score.created_at.asc())
+        .limit(1)
+    )
+    max_score = session.exec(statement).first()
+    if max_score is None:
+        raise HTTPException(status_code=404, detail="No scores for this player")
+    return max_score
