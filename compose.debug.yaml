@@ -1,0 +1,28 @@
+# Debug override: runs the API under debugpy so VS Code can attach.
+#
+#   docker compose -f compose.yaml -f compose.debug.yaml up --build --watch
+#
+# Then in VS Code: Run and Debug → "Attach to API (Docker)".
+services:
+  api:
+    build:
+      args:
+        INSTALL_DEV: "true"
+    ports:
+      - "5678:5678"
+    # No --reload: debugpy follows only the main process. Compose watch
+    # already restarts the container when files change.
+    command:
+      - python
+      - -Xfrozen_modules=off
+      - -m
+      - debugpy
+      - --listen
+      - 0.0.0.0:5678
+      - -m
+      - uvicorn
+      - main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
