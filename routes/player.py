@@ -4,7 +4,7 @@ from db import get_session
 from model.player import Player, PlayerPublic, PlayerCreate
 from sqlalchemy.exc import IntegrityError
 
-router = APIRouter(prefix="/player", tags=["player"])
+router = APIRouter(prefix="/players", tags=["player"])
 
 @router.get("", response_model=list[PlayerPublic])
 def read_players(session: Session = Depends(get_session), limit: int = 100, offset: int = 0) -> list[Player]:

@@ -4,7 +4,7 @@ from db import get_session
 from model.player import Player
 from model.score import Score, ScorePublic, ScoreCreate
 
-router = APIRouter(prefix="/score", tags=["score"])
+router = APIRouter(prefix="/scores", tags=["score"])
 
 @router.get("", response_model=list[ScorePublic])
 def read_scores(session: Session = Depends(get_session), limit: int = 100, offset: int = 0) -> list[Score]:
@@ -36,14 +36,14 @@ def create_score(score: ScoreCreate, session: Session = Depends(get_session)) ->
     session.refresh(db_score)
     return db_score
 
-@router.get("/player/{player_id}", response_model=list[ScorePublic])
+@router.get("/players/{player_id}", response_model=list[ScorePublic])
 def get_player_scores(player_id: int, session: Session = Depends(get_session)) -> list[ScorePublic]:
     player = session.get(Player, player_id)
     if not player:
         raise HTTPException(status_code=404, detail="Player not found")
     return player.scores
 
-@router.get("/player/{player_id}/max", response_model=ScorePublic)
+@router.get("/players/{player_id}/max", response_model=ScorePublic)
 def get_player_max_score(player_id: int, session: Session = Depends(get_session)) -> ScorePublic:
     statement = (
         select(Score)
