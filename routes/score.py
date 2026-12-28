@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Header, Depends, HTTPException
+from fastapi import APIRouter, Header, Depends, HTTPException, Query
 from fastapi.responses import Response
-from sqlmodel import Session, select, func
+from sqlmodel import Session, select
 from db import get_session
 from model.player import Player
 from model.score import Score, ScorePublic, ScoreCreate
@@ -24,12 +24,21 @@ def _replay(session, key, data, response):
     return existing
 
 @router.get("/scores", response_model=list[ScorePublic])
-def read_scores(session: Session = Depends(get_session), limit: int = 100, offset: int = 0) -> list[Score]:
+def read_scores(
+    session: Session = Depends(get_session),
+    limit: int = Query(10, ge=1, le=100),
+    offset: int = Query(0, ge=0)
+) -> list[ScorePublic]:
+    
     scores = session.exec(select(Score).offset(offset).limit(limit)).all()
     return scores
 
 @router.get("/scores/{score_id}", response_model=ScorePublic)
-def read_score(score_id: int, session: Session = Depends(get_session)) -> Score:
+def read_score(
+    score_id: int,
+    session: Session = Depends(get_session)
+) -> ScorePublic:
+    
     score = session.get(Score, score_id)
     if not score:
         raise HTTPException(status_code=404, detail="Score not found")
@@ -39,9 +48,10 @@ def read_score(score_id: int, session: Session = Depends(get_session)) -> Score:
 def create_score(
     data: ScoreCreate,
     response: Response,
-    idempotency_key: str = Header(default=None, max_length=255, alias="Idempotency-Key"),
-    session: Session = Depends(get_session)) -> Score:
-
+    idempotency_key: str | None = Header(default=None, max_length=255, alias="Idempotency-Key"),
+    session: Session = Depends(get_session)
+) -> ScorePublic:
+    
     existing = _replay(session, idempotency_key, data, response)
     if existing is not None:
         return existing
@@ -67,7 +77,7 @@ def create_score(
     except IntegrityError:
         session.rollback()
         
-        _replay(session, idempotency_key, data, response)
+        existing = _replay(session, idempotency_key, data, response)
         if existing is not None:
             return existing
         
@@ -82,7 +92,14 @@ def get_player_scores(player_id: int, session: Session = Depends(get_session)) -
     return player.scores
 
 @router.get("/players/{player_id}/scores/max", response_model=ScorePublic)
-def get_player_max_score(player_id: int, session: Session = Depends(get_session)) -> ScorePublic:
+def get_player_max_score(
+    player_id: int,
+    session: Session = Depends(get_session)
+) -> ScorePublic:
+    player = session.get(Player, player_id)
+    if not player:
+        raise HTTPException(status_code=404, detail="Player not found")
+    
     statement = (
         select(Score)
         .where(Score.player_id == player_id)
