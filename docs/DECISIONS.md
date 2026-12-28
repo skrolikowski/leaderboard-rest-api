@@ -7,10 +7,46 @@ Commit at each checkpoint above. Small commits are easier to justify
 The ticket says "a player's rank and neighbors", and that only makes sense with one row per player. The usual choice is the player's best score. The alternative is that every score is its own leaderboard entry, the arcade style where a player can hold several spots. Pick one. Best-per-player is the common answer and what the rest of this plan assumes.
 
 ### Decision
-player rank will be decided on the max score value per player, players with the higher score will be listed above players with lower scores, and therefore neighbors will show the players with scores closest to the queried player.
+Players will be ranked by their top score, grouped by `player_id`, `value`, and `created_at` for duplicates, showing only the most recent, top score per player.
 
+1) First we get a list of player's top score sorted by the most recent (`best`).
 ```sql
-SELECT player_id, MAX(value) as max_value from scores GROUP BY player_id ORDER BY max_value
+SELECT DISTINCT ON (player_id), value AS score, created_at
+FROM Score
+ORDER BY player_id, value DESC, created_at
+```
+
+2) Next we get a ranked list of players ordered by their scoring position (`ranked`).
+```sql
+SELECT
+    best.player_id, best.score, best.created_at,
+    Player.alias,
+    RANK()       OVER (ORDER BY score DESC) AS rank
+    ROW_NUMBER() OVER (ORDER BY score DESC, created_at, player_id) AS pos  
+FROM best
+JOIN Player ON Player.id = best.player_id
+```
+
+3) We can ask for a specific player's rank from the `ranked` subquery (`player_rank`):
+```sql
+SELECT *
+FROM ranked
+WHERE player_id = {player_id}
+```
+
+4) We can also ask for the player's below and above (respectively) the current player:
+```sql
+SELECT *
+FROM ranked
+WHERE ranked.player_id < {player_rank.pos}
+ORDER BY ranked.pos DESC
+LIMIT 2
+
+SELECT *
+FROM ranked
+WHERE ranked.player_id > {player_rank.pos}
+ORDER BY ranked.pos ASC
+LIMIT 2
 ```
 
 ### Alternative Considerations
@@ -34,13 +70,18 @@ RANK() for display, order by best DESC, achieved_at ASC, player_id ASC.
 ## D3. Where does ranking happen?
 In v1, compute it at query time with SQL window functions over the score table. Don't add a cache table. This is deliberately the simple baseline, and v2 (Redis sorted sets) gets measured against it. That makes for a good interview story.
 
+### Decision
+Rank happens during API calles to /leaderboard and players/{id}/rank requests. No caching table as of now.
+
 ## D4. What is the scope of POST /scores?
 Right now it can also create a player inline (player: {alias}). That combines two writes and two failure modes (duplicate alias, idempotency) in one endpoint. I recommend splitting it: POST /players creates a player, and POST /scores takes player_id only. Also decide whether PATCH and DELETE on scores should exist at all. Editing a submitted score is odd for a leaderboard, and the ticket doesn't ask for it. Deleting code is a valid decision. Write down why.
 
 ### Decision
 Assume player_id already exists when the score is entered.
 
-POST /scores does INSERT ... ON CONFLICT (id) DO NOTHING (or updates the name), then inserts the score in the same transaction. One call from the client, and you still get names for the board.
+POST /scores with non-existant {player_id} will throw a 404: Player not found. Player's are assumed to exist before recording score values for them.
+
+Since player records are considered to be external to the leaderboard we are leaving out the ability to PATCH/DELETE player records.
 
 > (Optional:) Write one ADR line saying that in production player_id would come from the auth token and the players table would be a copy of data owned by an account service.
 
@@ -51,11 +92,13 @@ The requirement is that the client sends Idempotency-Key: <uuid>, and a retry wi
 - pass unique `idempotency_key` in header per request
 - `idempotency_key` is optional, leaving duplicate records to be created
 
-
 ### SubDecisions
 [DA] Leave `idempotency_key` as optional
 [DB] Unique constraint for `idempotency_key` over combined `(player_id, idempotency_key)` - allowing for same key between players; really not necessary as conflicts between duplicate keys would be rare. Pros: less 409 conflict errors, e.g. if duplicate key created for new player and would return 409 over 201
-
+[DC] Dedicated `idempotency_keys` table? - this is a simple project and this is unnecessary
 
 ## D6. URL shape.
 The ticket uses /leaderboard and /players/{id}/rank. Use plural resource names throughout: /players, /scores.
+
+### Decision
+Decided to use plurl route names over singular as it's more of a standard.
