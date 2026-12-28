@@ -56,25 +56,6 @@ def get_player_rank(
     if not player:
         raise HTTPException(status_code=404, detail="Player not found")
 
-    # statement = text("""
-    #     WITH best AS (
-    #         SELECT DISTINCT ON (player_id) player_id, value, created_at
-    #         FROM score
-    #         ORDER BY player_id, value DESC, created_at ASC
-    #     ),
-    #     ranked AS (
-    #         SELECT b.*, p.alias,
-    #             RANK()       OVER (ORDER BY value DESC) AS rank,
-    #             ROW_NUMBER() OVER (ORDER BY value DESC, created_at, player_id) AS pos
-    #         FROM best b JOIN player p ON p.id = b.player_id
-    #     )
-    #     SELECT * FROM ranked
-    #     WHERE pos BETWEEN (SELECT pos FROM ranked WHERE player_id = :player_id) - 2
-    #                 AND (SELECT pos FROM ranked WHERE player_id = :player_id) + 2
-    #     ORDER BY pos;
-    #     """, params={"player_id": player_id}
-    # )
-
     # SELECT DISTINCT ON (player_id), value AS score, created_at
     # FROM Score
     # ORDER BY player_id, value DESC, created_at
@@ -121,12 +102,11 @@ def get_player_rank(
     # SELECT ranked.pos
     # FROM ranked
     # WHERE ranked.player_id = {player_id}
-    ranked_pos = (
-        select(ranked.c.pos)
-        .where(ranked.c.player_id == player_id)
-        .scalar_subquery()
-    )
-
+    # ranked_pos = (
+    #     select(ranked.c.pos)
+    #     .where(ranked.c.player_id == player_id)
+    #     .scalar_subquery()
+    # )
 
     # 1) Get player's rank..
     player_rank = session.exec(select(*ranked.c).where(ranked.c.player_id == player_id)).first()
@@ -136,7 +116,7 @@ def get_player_rank(
     # 2) Get player's ranked below..
     players_below = session.exec(
         select(*ranked.c)
-        .where(ranked.c.pos < ranked_pos)
+        .where(ranked.c.pos < player_rank.pos)
         .order_by(ranked.c.pos.desc())
         .limit(2)
     ).all()
@@ -144,7 +124,7 @@ def get_player_rank(
     # 3) Get player's ranked above..
     players_above = session.exec(
         select(*ranked.c)
-        .where(ranked.c.pos > ranked_pos)
+        .where(ranked.c.pos > player_rank.pos)
         .order_by(ranked.c.pos.asc())
         .limit(2)
     ).all()
