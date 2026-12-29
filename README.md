@@ -14,7 +14,7 @@ A leaderboard API is needed for coaches to input scores for players and view pla
 
 ## How to Run
 ```bash
-git clone {project name}
+git clone git@github.com:skrolikowski/leaderboard-rest-api.git {project name}
 cd {project name}
 
 # Copy your own .env for environmental variables
