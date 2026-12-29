@@ -6,7 +6,7 @@ from sqlmodel import Field, SQLModel, Relationship
 if TYPE_CHECKING:
     from model.score import Score
 
-AlphanumericCode = Annotated[str, StringConstraints(pattern=r"^\S+$")]
+AlphanumericCode = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
 
 class PlayerBase(SQLModel):
     alias: AlphanumericCode = Field(
@@ -26,7 +26,7 @@ class PlayerCreate(PlayerBase):
     pass
 
 class PlayerUpdate(SQLModel):
-    alias: Optional[str] = None
+    alias: Optional[AlphanumericCode] = Field(default=None, min_length=1, max_length=256)
 
 class PlayerRank(SQLModel):
     rank: int
