@@ -102,48 +102,30 @@ def get_player_rank(
     # SELECT ranked.pos
     # FROM ranked
     # WHERE ranked.player_id = {player_id}
-    # ranked_pos = (
-    #     select(ranked.c.pos)
-    #     .where(ranked.c.player_id == player_id)
-    #     .scalar_subquery()
-    # )
-
-    # 1) Get player's rank..
-    player_rank = session.exec(select(*ranked.c).where(ranked.c.player_id == player_id)).first()
-    if player_rank is None:
-        raise HTTPException(status_code=404, detail="Player has no scores")
-
-    # 2) Get player's ranked below..
-    players_below = session.exec(
-        select(*ranked.c)
-        .where(ranked.c.pos < player_rank.pos)
-        .order_by(ranked.c.pos.desc())
-        .limit(2)
-    ).all()
-
-    # 3) Get player's ranked above..
-    players_above = session.exec(
-        select(*ranked.c)
-        .where(ranked.c.pos > player_rank.pos)
-        .order_by(ranked.c.pos.asc())
-        .limit(2)
-    ).all()
-
+    ranked_pos = (
+        select(ranked.c.pos)
+        .where(ranked.c.player_id == player_id)
+        .scalar_subquery()      # => returns column value
+    )
 
     # SELECT *
     # FROM ranked
     # WHERE pos BETWEEN (ranked_pos - 2, ranked_pos + 2)
     # ORDER BY pos;
+    statement = (
+        select(*ranked.c)
+        .where(ranked.c.pos.between(ranked_pos - 2, ranked_pos + 2))
+        .order_by(ranked.c.pos)
+    )
+
+    rows = session.exec(statement).all()
     
-    # statement = (
-    #     select(*ranked.c)
-    #     .where(ranked.c.pos.between(ranked_pos - 2, ranked_pos + 2))
-    #     .order_by(ranked.c.pos)
-    # )
-    # rows = [dict(row._mapping) for row in session.exec(statement).all()]
+    i = next((i for i, item in enumerate(rows) if item.player_id == player_id), None)
+    if i is None:
+        raise HTTPException(status_code=404, detail="Player has no scores")
     
     return {
-        "player": player_rank,
-        "below": players_below,
-        "above": players_above,
+        "player": rows[i],
+        "below": rows[i+1:],
+        "above": rows[:i],
     }
