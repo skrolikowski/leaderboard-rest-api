@@ -91,6 +91,7 @@ The requirement is that the client sends Idempotency-Key: <uuid>, and a retry wi
 ### Decision
 - pass unique `idempotency_key` in header per request
 - `idempotency_key` is optional, leaving duplicate records to be created
+- in rare case `idempotency_key` is the same for two different requests (diff players), return 409 anyway
 
 ### SubDecisions
 [DA] Leave `idempotency_key` as optional

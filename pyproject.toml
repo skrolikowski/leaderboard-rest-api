@@ -1,5 +1,5 @@
 [project]
-name = "compose-fastapi-postgres"
+name = "leaderboard-rest-api"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
