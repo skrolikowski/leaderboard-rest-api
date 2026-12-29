@@ -1,0 +1,184 @@
+# Requests for the VS Code REST Client extension (humao.rest-client).
+# Send a request: click "Send Request" above it, or put the cursor in it and press Cmd+Alt+R.
+#
+# Suggested order on a fresh DB (`docker compose down -v`):
+#   1. createPlayer   2. createScore (a few times)   3. everything else
+# Later requests reuse ids from earlier responses through {{name.response.body.field}}.
+
+@baseUrl = http://localhost:8000
+@json = application/json
+
+
+############################################################
+# Health
+############################################################
+
+### API is up and can reach Postgres → 200
+GET {{baseUrl}}/health
+
+
+############################################################
+# Players
+############################################################
+
+### Create a player → 201
+# The random suffix keeps the alias unique, so this can be sent repeatedly.
+# @name createPlayer
+POST {{baseUrl}}/players
+Content-Type: {{json}}
+
+{
+  "alias": "neo-{{$randomInt 1000 9999}}"
+}
+
+### List players (paged) → 200
+GET {{baseUrl}}/players?limit=10&offset=0
+
+### Get the player created above → 200
+GET {{baseUrl}}/players/{{createPlayer.response.body.id}}
+
+### All scores for the player created above → 200
+GET {{baseUrl}}/players/{{createPlayer.response.body.id}}/scores
+
+### Best score for the player created above → 200 (404 if they have no scores yet)
+GET {{baseUrl}}/players/{{createPlayer.response.body.id}}/scores/max
+
+
+############################################################
+# Scores
+############################################################
+
+### Submit a score for the player created above → 201
+# @name createScore
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+
+{
+  "player_id": {{createPlayer.response.body.id}},
+  "value": {{$randomInt 0 5000}}
+}
+
+### List scores (default limit, offset) → 200
+GET {{baseUrl}}/scores
+
+### List scores (paged) → 200
+GET {{baseUrl}}/scores?limit=10&offset=0
+
+### Get the score created above → 200
+GET {{baseUrl}}/scores/{{createScore.response.body.id}}
+
+
+############################################################
+# Idempotency: retries must not double-count
+############################################################
+
+# A fixed key models a client retrying the *same* submission.
+# Change the key to start a new submission.
+@retryKey = 3f2b8c1e-0000-4000-8000-000000000001
+
+### Retry pair, part 1: first send → 201, new row
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+Idempotency-Key: {{retryKey}}
+
+{ "player_id": {{createPlayer.response.body.id}}, "value": 777 }
+
+### Retry pair, part 2: identical resend → 200, same id as part 1, no new row
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+Idempotency-Key: {{retryKey}}
+
+{ "player_id": {{createPlayer.response.body.id}}, "value": 777 }
+
+### Same key, different body → 409 or 422 (a client bug, not a retry)
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+Idempotency-Key: {{retryKey}}
+
+{ "player_id": {{createPlayer.response.body.id}}, "value": 778 }
+
+### Fresh key on every send → always 201
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+Idempotency-Key: {{$guid}}
+
+{ "player_id": {{createPlayer.response.body.id}}, "value": 500 }
+
+
+############################################################
+# Bad input: each should be a clear 4xx, never a 500
+############################################################
+
+### Duplicate alias → 409 (send twice; the first may be 201)
+POST {{baseUrl}}/players
+Content-Type: {{json}}
+
+{ "alias": "duplicate-me" }
+
+### Missing alias → 422
+POST {{baseUrl}}/players
+Content-Type: {{json}}
+
+{}
+
+### Unknown player → 404
+GET {{baseUrl}}/players/999999
+
+### Unknown score → 404
+GET {{baseUrl}}/scores/999999
+
+### Score for an unknown player → 404
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+
+{ "player_id": 999999, "value": 10 }
+
+### Missing value → 422
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+
+{ "player_id": 1 }
+
+### Missing player_id → 422
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+
+{ "value": 10 }
+
+### Negative score → 422 (ge=0)
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+
+{ "player_id": 1, "value": -5 }
+
+### Score over the cap → 422 (le=5000)
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+
+{ "player_id": 1, "value": 5001 }
+
+### Wrong type → 422
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+
+{ "player_id": 1, "value": "lots" }
+
+### Malformed JSON → 422
+POST {{baseUrl}}/scores
+Content-Type: {{json}}
+
+{ "player_id": 1, "value": }
+
+### Bad paging → 422 once limit/offset use Query(ge=..., le=...); today this is accepted
+GET {{baseUrl}}/scores?limit=-1
+
+
+############################################################
+# Not built yet (plan step 2): uncomment as you add them
+############################################################
+
+### Top N (paged) → 200
+GET {{baseUrl}}/leaderboard?limit=10&offset=0
+
+### Player rank + 2 neighbors above and below → 200
+GET {{baseUrl}}/players/{{createPlayer.response.body.id}}/rank
